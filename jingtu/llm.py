@@ -1,7 +1,10 @@
 """LLM 语义层：对规则层拿不准的文本做语境判断（能懂阴阳怪气、反讽）。"""
 import json
+import math
 
 import requests
+
+from .dimensions import DIMENSIONS
 
 
 def extract_json(text: str):
@@ -66,19 +69,29 @@ class DeepSeekLLM(LLM):
             {"role": "system", "content": self.SYSTEM},
             {"role": "user", "content": text},
         ]
-        raw = self._chat(messages)
-        data = extract_json(raw)
+        try:
+            raw = self._chat(messages)
+            data = extract_json(raw)
+        except (requests.RequestException, KeyError, IndexError, TypeError, ValueError):
+            # Provider unavailable or invalid response: keep the local rule result.
+            return {}
         if not isinstance(data, dict):
             return {}
         labels = data.get("labels", [])
         if not isinstance(labels, list):
-            labels = [str(labels)]
+            return {}
+        labels = [label for label in labels if isinstance(label, str) and label in DIMENSIONS]
+        if not labels:
+            # A normal/unknown classification cannot block content on its own.
+            return {"labels": ["normal"], "severity": 0.0, "reason": "", "confidence": 0.85}
         try:
             severity = float(data.get("severity", 0.0) or 0.0)
         except (TypeError, ValueError):
             severity = 0.0
+        if not math.isfinite(severity):
+            return {}
         return {
-            "labels": [str(l) for l in labels],
+            "labels": labels,
             "severity": max(0.0, min(1.0, severity)),
             "reason": str(data.get("reason", "")),
             "confidence": 0.85,
