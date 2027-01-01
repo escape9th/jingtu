@@ -9,7 +9,7 @@
 
 *When scrolling, we don't want the algorithm feeding us baiting, polarization, discrimination, or passive-aggression — yet "Not interested" rarely excludes them precisely. Jingtu is a platform-agnostic filter engine: any platform can plug it in to fold/hide such content — filtering "rage-inducing content", not "opinions I disagree with".*
 
-> ⚠️ 当前是 v0.1 地基：核心分类引擎 + 第一个适配器（浏览器插件）+ 评测。离"改变世界"还差很多，但最硬的地基已经打好了。
+> 当前 v0.3 开发版：核心分类引擎、浏览器插件与离线评测。插件默认使用本地规则，不需要 API Key。
 
 ## 🔑 Keywords / 关键词
 
@@ -42,7 +42,7 @@
 
 【适配器 adapters】—— 把引擎装到平台
   API    jingtu/api.py        FastAPI：POST /classify
-  浏览器插件 extension/       监听 DOM → 调本地服务 → 折叠负面内容
+  浏览器插件 extension/       监听指定站点 DOM → 扩展后台调用本地服务 → 可恢复折叠
   未来   Android 无障碍 / iOS / 更多平台
 ```
 
@@ -74,12 +74,37 @@ python -m pytest -q
 python -m eval.evaluate
 ```
 
-## 📊 评测结果 Evaluation（离线规则层，28 条人工标注）
+## 🧩 浏览器插件 / Browser extension (Chrome / Edge)
+
+1. 按上面的步骤安装依赖并保持本地服务运行（`127.0.0.1:8000`）。
+2. 打开 `chrome://extensions/`（Edge 为 `edge://extensions/`），开启「开发者模式」。
+3. 选择「加载已解压的扩展程序」，选本仓库的 `extension/` 目录；更新代码后点击重新加载。
+4. 打开 X / Twitter 等支持站点，点击扩展图标查看连接状态和设置；疑似负面内容可点击「查看」恢复。关闭过滤开关后会恢复已折叠的内容。
+
+适配器目前覆盖 X/Twitter、YouTube、B站、知乎、TikTok、Reddit 的指定评论/帖子选择器。平台页面结构经常变化，真实站点适配仍需逐个验证；本仓库提供合成 X 页面上的浏览器回归测试。服务未启动或断线时不会折叠内容，恢复后自动重试。
+
+**隐私与成本**：插件只在上述 HTTPS 站点运行；默认只把匹配到的评论文字发到本机服务，使用离线规则。即使服务配置了 API Key，仍需在插件设置中勾选「允许云端 AI 语义判断」，才可能把评论文字发送给所配置的模型服务，并产生 API 费用。没有搜集整页或表单内容的功能。请勿将 API 服务绑定到公网。
+
+**API**：`POST /classify` 与 `/classify_batch` 支持 `allow_llm: false` 强制离线；旧客户端默认行为不变（只有配置模型密钥时才使用模型）。`strength` 限 `mild`、`standard`、`strict`；批量一次最多 50 条。
+
+For browser users: load `extension/` unpacked after starting the loopback API. The extension is offline by default and only sends matching comment text to localhost. Explicitly opt in to semantic AI if you are comfortable sharing comment text with your configured provider. The supported selectors are experimental and may change.
+
+### 浏览器回归测试 / Browser smoke test
+
+```bash
+pip install playwright
+python -m playwright install chromium
+python tests/browser_smoke.py
+```
+
+测试使用独立临时 Chromium 配置、合成页面和假模型，验证服务恢复、折叠及撤销、动态内容、隐私选择和弹窗，不访问真实社交账号或模型服务。请确保本机 8000 端口空闲。
+
+## 📊 评测结果 Evaluation（离线规则层，32 条人工标注）
 
 | 指标 | 结果 |
 |------|------|
 | 负面召回 recall | **88.9%**（16/18） |
-| 正常误杀 false-positive | **0.0%**（0/10） |
+| 正常误杀 false-positive | **0.0%**（0/14） |
 
 > 注：这是**规则层离线基线**（小标注集，仅作参考）。语义型内容（阴阳怪气、反讽）规则层天然够不到，由 LLM 层补召回。
 
@@ -90,7 +115,7 @@ jingtu/
   jingtu/            # 核心引擎（rules/llm/classifier/dimensions/api/cli）
   extension/         # 浏览器插件适配器（Manifest V3）
   eval/              # 评测集 + 评测脚本
-  tests/             # 15 个单元测试
+  tests/             # 单元测试 + 浏览器回归测试
   docs/RESEARCH.md   # 研究笔记（现状盘点 + 设计依据）
 ```
 

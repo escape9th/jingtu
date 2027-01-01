@@ -20,7 +20,10 @@
     <option value="standard" selected>标准 · 默认</option>
     <option value="strict">严格 · 尽量多拦</option>
   </select>
-  <button id="save">保存</button>
+  <label><input type="checkbox" id="allowLLM"> 允许云端 AI 语义判断</label>
+  <div class="hint">默认只用本地规则。勾选后，评论文本可能发送给已配置的模型服务。</div>
+  <div class="hint" id="status" role="status">检查本地服务…</div>
+  <button id="save" disabled>保存</button>
   <div class="hint">需先启动本地服务：<br>uvicorn jingtu.api:app --port 8000</div>
   <script src="popup.js"></script>
 </body>

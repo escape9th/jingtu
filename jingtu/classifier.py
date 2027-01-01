@@ -37,6 +37,7 @@ class Classifier:
             return {
                 **rule,
                 "labels": rule["labels"] or ["normal"],
+                "reason": "、".join(rule["matched"]) if rule["matched"] else "",
                 "method": "rule",
                 "confidence": 0.6,
             }
